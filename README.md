@@ -2,7 +2,7 @@
 
 ## Upstream URL
 
-https://github.com/apple-oss-distributions/libarchive/tree/libarchive-83.100.2
+https://github.com/apple-oss-distributions/libarchive/tree/libarchive-167.120.3
 
 ## Updating Source
 

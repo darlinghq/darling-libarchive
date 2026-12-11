@@ -27,6 +27,9 @@ include_directories(${CMAKE_SOURCE_DIR}/src/external/icu/icuSources/common/)
 
 set(libarchive_sources
 	libarchive/archive_acl.c
+	libarchive/archive_blake2s_ref.c
+	libarchive/archive_blake2sp_ref.c
+	libarchive/archive_check_entitlement.c
 	libarchive/archive_check_magic.c
 	libarchive/archive_cmdline.c
 	libarchive/archive_cryptor.c
@@ -42,11 +45,14 @@ set(libarchive_sources
 	libarchive/archive_entry.c
 	libarchive/archive_getdate.c
 	libarchive/archive_hmac.c
+	libarchive/archive_hooks.c
+	libarchive/archive_mac.c
 	libarchive/archive_match.c
 	libarchive/archive_options.c
 	libarchive/archive_pack_dev.c
 	libarchive/archive_pathmatch.c
 	libarchive/archive_ppmd7.c
+	libarchive/archive_ppmd8.c
 	libarchive/archive_random.c
 	libarchive/archive_rb.c
 	libarchive/archive_read_add_passphrase.c
@@ -64,6 +70,7 @@ set(libarchive_sources
 	libarchive/archive_read_set_format.c
 	libarchive/archive_read_set_options.c
 	libarchive/archive_read_support_filter_all.c
+	libarchive/archive_read_support_filter_by_code.c
 	libarchive/archive_read_support_filter_bzip2.c
 	libarchive/archive_read_support_filter_compress.c
 	libarchive/archive_read_support_filter_grzip.c
@@ -76,6 +83,7 @@ set(libarchive_sources
 	libarchive/archive_read_support_filter_rpm.c
 	libarchive/archive_read_support_filter_uu.c
 	libarchive/archive_read_support_filter_xz.c
+	libarchive/archive_read_support_filter_zstd.c
 	libarchive/archive_read_support_format_7zip.c
 	libarchive/archive_read_support_format_all.c
 	libarchive/archive_read_support_format_ar.c
@@ -87,6 +95,7 @@ set(libarchive_sources
 	libarchive/archive_read_support_format_lha.c
 	libarchive/archive_read_support_format_mtree.c
 	libarchive/archive_read_support_format_rar.c
+	libarchive/archive_read_support_format_rar5.c
 	libarchive/archive_read_support_format_raw.c
 	libarchive/archive_read_support_format_tar.c
 	libarchive/archive_read_support_format_warc.c
@@ -111,6 +120,7 @@ set(libarchive_sources
 	libarchive/archive_write_add_filter_program.c
 	libarchive/archive_write_add_filter_uuencode.c
 	libarchive/archive_write_add_filter_xz.c
+	libarchive/archive_write_add_filter_zstd.c
 	libarchive/archive_write_add_filter.c
 	libarchive/archive_write_disk_posix.c
 	libarchive/archive_write_disk_set_standard_lookup.c
@@ -121,7 +131,9 @@ set(libarchive_sources
 	libarchive/archive_write_set_format_7zip.c
 	libarchive/archive_write_set_format_ar.c
 	libarchive/archive_write_set_format_by_name.c
+	libarchive/archive_write_set_format_cpio_binary.c
 	libarchive/archive_write_set_format_cpio_newc.c
+	libarchive/archive_write_set_format_cpio_odc.c
 	libarchive/archive_write_set_format_cpio.c
 	libarchive/archive_write_set_format_filter_by_ext.c
 	libarchive/archive_write_set_format_gnutar.c
@@ -149,7 +161,7 @@ set(DYLIB_CURRENT_VERSION "9.2.0")
 
 add_darling_library(archive SHARED ${libarchive_sources})
 make_fat(archive)
-target_link_libraries(archive system lzma z bz2 iconv)
+target_link_libraries(archive system lzma z bz2 iconv Security CoreFoundation)
 set_target_properties(archive PROPERTIES OUTPUT_NAME "archive.2")
 
 InstallSymlink("libarchive.2.dylib" "${CMAKE_INSTALL_PREFIX}/libexec/darling/usr/lib/libarchive.dylib")

@@ -24,7 +24,6 @@
  */
 
 #include "bsdtar_platform.h"
-__FBSDID("$FreeBSD: src/usr.bin/tar/read.c,v 1.40 2008/08/21 06:41:14 kientzle Exp $");
 
 #ifdef HAVE_SYS_TYPES_H
 #include <sys/types.h>
@@ -79,14 +78,7 @@ __FBSDID("$FreeBSD: src/usr.bin/tar/read.c,v 1.40 2008/08/21 06:41:14 kientzle E
 #include <fcntl.h>
 #include <libgen.h>
 
-#include <TargetConditionals.h>
-#if TARGET_OS_MAC && !TARGET_OS_IPHONE
-#define HAVE_QUARANTINE 1
-#endif /* TARGET_OS_MAC */
-
-#ifdef HAVE_QUARANTINE
-#include <quarantine.h>
-#endif /* HAVE_QUARANTINE */
+#include "archive_mac.h"
 
 #include "bsdtar.h"
 #include "err.h"
@@ -166,28 +158,6 @@ progress_func(void *cookie)
 	}
 }
 
-#ifdef HAVE_QUARANTINE
-void
-_qtnapply(struct bsdtar *bsdtar, qtn_file_t qf, char *path)
-{
-	int stat_ok;
-	struct stat sb;
-	int qstatus;
-
-	if (qf == NULL)
-		return;
-
-	stat_ok = (stat(path, &sb) == 0);
-
-	if (stat_ok) chmod(path, sb.st_mode | S_IWUSR);
-	qstatus = qtn_file_apply_to_path(qf, path);
-	if (stat_ok) chmod(path, sb.st_mode);
-
-	if (qstatus)
-		lafe_warnc(0, "qtn_file_apply_to_path(%s): %s", path, qtn_error(qstatus));
-}
-#endif /* HAVE_QUARANTINE */
-
 /*
  * Handle 'x' and 't' modes.
  */
@@ -200,9 +170,9 @@ read_archive(struct bsdtar *bsdtar, char mode, struct archive *writer)
 	struct archive_entry	 *entry;
 	const char		 *reader_options;
 	int			  r;
-#ifdef HAVE_QUARANTINE
-	qtn_file_t                qf = NULL;
-#endif /* HAVE_QUARANTINE */
+#ifdef HAVE_MAC_QUARANTINE
+	qtn_file_t                qf;
+#endif /* HAVE_MAC_QUARANTINE */
 
 	while (*bsdtar->argv) {
 		if (archive_match_include_pattern(bsdtar->matching,
@@ -257,8 +227,19 @@ read_archive(struct bsdtar *bsdtar, char mode, struct archive *writer)
 			&passphrase_callback);
 	if (r != ARCHIVE_OK)
 		lafe_errc(1, 0, "%s", archive_error_string(a));
+#ifdef __APPLE__
+	if (bsdtar->filename == NULL || *bsdtar->filename == '\0' ||
+	    strcmp(bsdtar->filename, "-") == 0)
+		bsdtar->fd = STDIN_FILENO;
+	else
+		bsdtar->fd = open(bsdtar->filename, O_RDONLY);
+	if (bsdtar->fd < 0)
+		lafe_errc(1, errno, "%s: %m", bsdtar->filename);
+	if (archive_read_open_fd(a, bsdtar->fd, bsdtar->bytes_per_block))
+#else /* !__APPLE__ */
 	if (archive_read_open_filename(a, bsdtar->filename,
 					bsdtar->bytes_per_block))
+#endif /* __APPLE__ */
 		lafe_errc(1, 0, "Error opening archive: %s",
 		    archive_error_string(a));
 
@@ -288,17 +269,21 @@ read_archive(struct bsdtar *bsdtar, char mode, struct archive *writer)
 	}
 #endif
 
-#ifdef HAVE_QUARANTINE
-	if (mode == 'x' && bsdtar->filename != NULL && !(bsdtar->flags & OPTFLAG_STDOUT)) {
-		if ((qf = qtn_file_alloc()) != NULL) {
-			int qstatus = qtn_file_init_with_path(qf, bsdtar->filename);
-			if (qstatus != 0) {
-				qtn_file_free(qf);
-				qf = NULL;
-			}
-		}
+#ifdef HAVE_MAC_QUARANTINE
+	/*
+	 * Always try to get quarantine status from the archive, even when
+	 * reading from stdin; it will work if the archive was redirected
+	 * to us, and if it doesn't work we just assume, as we did before,
+	 * that the archive is not quarantined.
+	 */
+	if (mode == 'x') {
+		if ((qf = qtn_file_alloc()) == NULL)
+			lafe_errc(1, 0, "failed to allocate quarantine status");
+		if (qtn_file_init_with_fd(qf, bsdtar->fd) == 0)
+			archive_write_disk_set_quarantine(writer, qf);
+		qtn_file_free(qf);
 	}
-#endif /* HAVE_QUARANTINE */
+#endif /* HAVE_MAC_QUARANTINE */
 
 	for (;;) {
 		/* Support --fast-read option */
@@ -419,17 +404,12 @@ read_archive(struct bsdtar *bsdtar, char mode, struct archive *writer)
 				r = archive_read_data_into_fd(a, 1);
 			else
 				r = archive_read_extract2(a, entry, writer);
-#ifdef HAVE_QUARANTINE
-			if (r == ARCHIVE_OK) {
-				_qtnapply(bsdtar, qf, (char *)archive_entry_pathname(entry));
-			}
-#endif /* HAVE_QUARANTINE */
 			if (r != ARCHIVE_OK) {
 				if (!bsdtar->verbose)
-					safe_fprintf(stderr, "%s",
-					    archive_entry_pathname(entry));
-				safe_fprintf(stderr, ": %s",
-				    archive_error_string(a));
+					safe_fprintf(stderr, "%s", archive_entry_pathname(entry));
+				safe_fprintf(stderr, ": %s: %s",
+				    archive_error_string(a),
+				    strerror(archive_errno(a)));
 				if (!bsdtar->verbose)
 					fprintf(stderr, "\n");
 				bsdtar->return_value = 1;
@@ -453,12 +433,11 @@ read_archive(struct bsdtar *bsdtar, char mode, struct archive *writer)
 		    archive_format_name(a), archive_filter_name(a, 0));
 
 	archive_read_free(a);
-#ifdef HAVE_QUARANTINE
-	if (qf != NULL) {
-		qtn_file_free(qf);
-		qf = NULL;
-	}
-#endif /* HAVE_QUARANTINE */
+#ifdef __APPLE__
+	if (bsdtar->fd != STDIN_FILENO)
+		close(bsdtar->fd);
+	bsdtar->fd = -1;
+#endif /* __APPLE__ */
 }
 
 
