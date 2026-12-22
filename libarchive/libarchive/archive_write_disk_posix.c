@@ -2372,10 +2372,22 @@ create_filesystem_object(struct archive_write_disk *a)
 
 	if (sep == NULL)
 		return (create_filesystem_object_at(AT_FDCWD, a->name, a));
+#ifdef DARLING
+	if ((a->flags & ARCHIVE_EXTRACT_SECURE_SYMLINKS) == 0)
+		return (create_filesystem_object_at(AT_FDCWD, a->name, a));
+#endif
 	*sep = '\0';
+#ifdef DARLING
+	/*
+	 * O_SEARCH needs read permission on Darling; O_SYMLINK does not and
+	 * does not follow a symlink either.
+	 */
+	dird = open(a->name, O_DIRECTORY | O_SYMLINK);
+#else
 	dird = open(a->name,
 	    ((a->flags & ARCHIVE_EXTRACT_SECURE_SYMLINKS) ? O_NOFOLLOW_ANY : 0) |
 	    O_DIRECTORY | O_SEARCH);
+#endif
 	*sep = '/';
 	if (dird < 0)
 		return (errno);
@@ -3134,7 +3146,12 @@ check_symlinks_fsobj(char *path, int *a_eno, struct archive_string *a_estr,
 	 *  c holds what used to be in *tail
 	 *  last is 1 if this is the last tail
 	 */
+#ifdef DARLING
+	/* As in create_filesystem_object(): no read permission needed. */
+	chdir_fd = openat(AT_FDCWD, ".", O_DIRECTORY | O_SYMLINK | O_CLOEXEC);
+#else
 	chdir_fd = la_opendirat(AT_FDCWD, ".");
+#endif
 	__archive_ensure_cloexec_flag(chdir_fd);
 	if (chdir_fd < 0) {
 		fsobj_error(a_eno, a_estr, errno,
@@ -3202,7 +3219,10 @@ check_symlinks_fsobj(char *path, int *a_eno, struct archive_string *a_estr,
 		} else if (S_ISDIR(st.st_mode)) {
 			if (!last) {
 #if defined(HAVE_OPENAT) && defined(HAVE_FSTATAT) && defined(HAVE_UNLINKAT)
-#ifdef __APPLE__
+#ifdef DARLING
+				fd = openat(chdir_fd, head,
+				    O_DIRECTORY | O_SYMLINK);
+#elif defined(__APPLE__)
 				fd = openat(chdir_fd, head,
 				    O_DIRECTORY | O_SEARCH | O_NOFOLLOW_ANY);
 #else /* !__APPLE__ */

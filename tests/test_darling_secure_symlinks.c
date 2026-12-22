@@ -81,6 +81,32 @@ deferred_fixups(void)
 	    st.st_mtime == MTIME, "ordinary directory gets mode and time");
 }
 
+/* Search and write permission on the parents must be enough. */
+static void
+unreadable_parents(void)
+{
+	struct archive *a;
+
+	if (mkdir("wx", 0755) != 0 || chmod("wx", 0333) != 0) {
+		check(0, "setup of the unreadable parent case");
+		return;
+	}
+	a = archive_write_disk_new();
+	archive_write_disk_set_options(a, ARCHIVE_EXTRACT_SECURE_SYMLINKS);
+	check(put(a, "wx/file", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
+	    ARCHIVE_OK, "file in an unreadable directory");
+	archive_write_disk_set_options(a, 0);
+	check(put(a, "wx/plainfile", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
+	    ARCHIVE_OK, "same without secure symlinks");
+	archive_write_disk_set_options(a, ARCHIVE_EXTRACT_SECURE_SYMLINKS);
+	check(chdir("wx") == 0 &&
+	    put(a, "here", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
+	    ARCHIVE_OK && chdir("..") == 0,
+	    "file in an unreadable current directory");
+	archive_write_free(a);
+	(void)chmod("wx", 0755);
+}
+
 int
 main(void)
 {
@@ -123,6 +149,7 @@ main(void)
 	archive_write_free(a);
 
 	deferred_fixups();
+	unreadable_parents();
 
 	check(lstat("../outside/file", &st) != 0, "nothing created outside");
 	check(lstat("../outside/dir", &st) != 0, "no directory created outside");
