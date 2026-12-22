@@ -2768,6 +2768,12 @@ _archive_write_disk_close(struct archive *_a)
 		if (p->fixup == 0)
 			goto skip_fixup_entry;
 		else {
+			/* O_NOFOLLOW only covers the last component. */
+			if ((a->flags & ARCHIVE_EXTRACT_SECURE_SYMLINKS) &&
+			    check_symlinks_fsobj(p->name, NULL, NULL,
+			    ARCHIVE_EXTRACT_SECURE_SYMLINKS, 1) != ARCHIVE_OK)
+				goto skip_fixup_entry;
+
 			/*
 			 * We need to verify if the type of the file
 			 * we are going to open matches the file type

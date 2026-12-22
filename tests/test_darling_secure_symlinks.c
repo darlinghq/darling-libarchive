@@ -13,6 +13,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#define MTIME 1000000
+
 static int failures;
 
 static void
@@ -38,12 +40,45 @@ put(struct archive *a, const char *path, int type, const char *symlink_to,
 	if (hardlink_to != NULL)
 		archive_entry_copy_hardlink(e, hardlink_to);
 	archive_entry_set_size(e, size);
+	archive_entry_set_mtime(e, MTIME, 0);
 	r = archive_write_header(a, e);
 	if (r == ARCHIVE_OK && size > 0)
 		(void)archive_write_data(a, data, size);
 	(void)archive_write_finish_entry(a);
 	archive_entry_free(e);
 	return (r);
+}
+
+/* Directory modes and times are applied at close, after d became a symlink. */
+static void
+deferred_fixups(void)
+{
+	char outside[PATH_MAX];
+	struct archive *a;
+	struct stat st;
+
+	if (mkdir("../outside/e", 0700) != 0 ||
+	    realpath("../outside", outside) == NULL) {
+		check(0, "setup of the deferred fixup case");
+		return;
+	}
+	a = archive_write_disk_new();
+	archive_write_disk_set_options(a, ARCHIVE_EXTRACT_SECURE_SYMLINKS |
+	    ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME);
+	(void)put(a, "plain", AE_IFDIR, NULL, NULL, 0711, NULL, 0);
+	(void)put(a, "d2", AE_IFDIR, NULL, NULL, 0777, NULL, 0);
+	(void)put(a, "d", AE_IFDIR, NULL, NULL, 0777, NULL, 0);
+	(void)put(a, "d/e", AE_IFDIR, NULL, NULL, 0777, NULL, 0);
+	(void)put(a, "d/e", AE_IFREG, NULL, "d2", 0777, NULL, 0);
+	check(put(a, "d", AE_IFLNK, outside, NULL, 0755, NULL, 0) ==
+	    ARCHIVE_OK, "replace the directory by a symlink");
+	archive_write_free(a);
+
+	check(stat("../outside/e", &st) == 0 &&
+	    (st.st_mode & 07777) == 0700 && st.st_mtime != MTIME,
+	    "directory outside keeps mode and time");
+	check(stat("plain", &st) == 0 && (st.st_mode & 07777) == 0711 &&
+	    st.st_mtime == MTIME, "ordinary directory gets mode and time");
 }
 
 int
@@ -86,6 +121,8 @@ main(void)
 	    ARCHIVE_OK, "create the symlink to a file");
 	(void)put(a, "alias", AE_IFREG, NULL, "leaf", 0777, "data", 4);
 	archive_write_free(a);
+
+	deferred_fixups();
 
 	check(lstat("../outside/file", &st) != 0, "nothing created outside");
 	check(lstat("../outside/dir", &st) != 0, "no directory created outside");
