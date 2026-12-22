@@ -3063,7 +3063,8 @@ check_symlinks_fsobj(char *path, int *a_eno, struct archive_string *a_estr,
 	if(path[0] == '\0')
 	    return (ARCHIVE_OK);
 
-#ifdef __APPLE__
+/* Darling's openat() ignores O_NOFOLLOW_ANY, so always walk the components. */
+#if defined(__APPLE__) && !defined(DARLING)
 # ifdef HAVE_OPENAT
 	if ((flags & ARCHIVE_EXTRACT_SECURE_SYMLINKS) != 0) {
 		/* Extract and open the directory part of 'path'. */
@@ -3104,7 +3105,7 @@ check_symlinks_fsobj(char *path, int *a_eno, struct archive_string *a_estr,
 		}
 	}
 # endif /* HAVE_OPENAT */
-#endif /* __APPLE__ */
+#endif /* __APPLE__ && !DARLING */
 	/*
 	 * Guard against symlink tricks.  Reject any archive entry whose
 	 * destination would be altered by a symlink.
