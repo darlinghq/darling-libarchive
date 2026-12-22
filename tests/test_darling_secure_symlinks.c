@@ -99,10 +99,12 @@ unreadable_parents(void)
 	check(put(a, "wx/plainfile", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
 	    ARCHIVE_OK, "same without secure symlinks");
 	archive_write_disk_set_options(a, ARCHIVE_EXTRACT_SECURE_SYMLINKS);
-	check(chdir("wx") == 0 &&
-	    put(a, "here", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
-	    ARCHIVE_OK && chdir("..") == 0,
-	    "file in an unreadable current directory");
+	if (chdir("wx") == 0) {
+		check(put(a, "here", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
+		    ARCHIVE_OK, "file in an unreadable current directory");
+		check(chdir("..") == 0, "leave the unreadable directory");
+	} else
+		check(0, "enter the unreadable directory");
 	archive_write_free(a);
 	(void)chmod("wx", 0755);
 }
