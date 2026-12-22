@@ -161,7 +161,7 @@ set(DYLIB_CURRENT_VERSION "9.2.0")
 
 add_darling_library(archive SHARED ${libarchive_sources})
 make_fat(archive)
-target_link_libraries(archive system lzma z bz2 iconv Security CoreFoundation)
+target_link_libraries(archive system lzma z bz2 iconv xml2 Security CoreFoundation)
 set_target_properties(archive PROPERTIES OUTPUT_NAME "archive.2")
 
 InstallSymlink("libarchive.2.dylib" "${CMAKE_INSTALL_PREFIX}/libexec/darling/usr/lib/libarchive.dylib")
