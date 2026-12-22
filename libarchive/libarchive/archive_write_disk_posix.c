@@ -2515,6 +2515,13 @@ create_filesystem_object_at(int dird, const char *name, struct archive_write_dis
 				if (a->fd < 0)
 					r = errno;
 			}
+#ifdef DARLING
+			else {
+				/* chmod() by name would follow a linked symlink. */
+				a->todo = 0;
+				a->deferred = 0;
+			}
+#endif
 		}
 		return (r);
 #endif
