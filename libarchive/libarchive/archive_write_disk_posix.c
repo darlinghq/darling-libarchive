@@ -2550,7 +2550,8 @@ create_filesystem_object_at(int dird, const char *name, struct archive_write_dis
 		if (a->flags & ARCHIVE_EXTRACT_SAFE_WRITES)
 			(void)unlinkat(dird, name, 0);
 		r = symlinkat(linkname, dird, name);
-#ifdef HAVE_MAC_QUARANTINE
+		/* Linux can't store the attribute on a symlink. */
+#if defined(HAVE_MAC_QUARANTINE) && !defined(DARLING)
 		/* Apply quarantine status */
 		if (r == 0 && a->qf != NULL) {
 			if ((fd = openat(dird, name, O_SYMLINK | O_RDWR)) < 0 ||
@@ -2564,7 +2565,7 @@ create_filesystem_object_at(int dird, const char *name, struct archive_write_dis
 			if (r != 0)
 				errno = serrno;
 		}
-#endif /* HAVE_MAC_QUARANTINE */
+#endif /* HAVE_MAC_QUARANTINE && !DARLING */
 		return r ? errno : 0;
 #else /* __APPLE__ */
 		if (a->flags & ARCHIVE_EXTRACT_SAFE_WRITES)

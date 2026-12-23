@@ -5,12 +5,14 @@
  * Run in a writable directory; exits 0 on success.
  */
 #include <sys/stat.h>
+#include <sys/xattr.h>
 
 #include <archive.h>
 #include <archive_entry.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #define MTIME 1000000
@@ -109,6 +111,46 @@ unreadable_parents(void)
 	(void)chmod("wx", 0755);
 }
 
+/* The symlinks of a quarantined archive are kept, its files are quarantined. */
+static void
+quarantined_archive(void)
+{
+	static const char record[] = "0083;5f000000;test;";
+	const char *attr = "com.apple.quarantine";
+	struct archive *a;
+	struct archive_entry *e;
+	char to[16] = "", value[64];
+	int entries = 0;
+
+	a = archive_write_new();
+	archive_write_set_format_pax_restricted(a);
+	check(archive_write_open_filename(a, "../q.tar") == ARCHIVE_OK &&
+	    put(a, "qfile", AE_IFREG, NULL, NULL, 0644, "data", 4) ==
+	    ARCHIVE_OK && put(a, "qlink", AE_IFLNK, "qfile", NULL, 0755,
+	    NULL, 0) == ARCHIVE_OK && archive_write_free(a) == ARCHIVE_OK &&
+	    setxattr("../q.tar", attr, record, strlen(record), 0, 0) == 0,
+	    "setup of the quarantined archive");
+
+	a = archive_read_new();
+	archive_read_support_format_tar(a);
+	check(archive_read_open_filename(a, "../q.tar", 10240) == ARCHIVE_OK,
+	    "open the quarantined archive");
+	while (archive_read_next_header(a, &e) == ARCHIVE_OK) {
+		entries++;
+		if (archive_read_extract(a, e,
+		    ARCHIVE_EXTRACT_SECURE_SYMLINKS) != ARCHIVE_OK) {
+			fprintf(stderr, "%s\n", archive_error_string(a));
+			check(0, "extract an entry of a quarantined archive");
+		}
+	}
+	archive_read_free(a);
+	check(entries == 2, "both entries are read");
+	check(readlink("qlink", to, sizeof(to) - 1) == 5 &&
+	    strcmp(to, "qfile") == 0, "the symlink is there");
+	check(getxattr("qfile", attr, value, sizeof(value), 0, 0) > 0,
+	    "the file is quarantined");
+}
+
 int
 main(void)
 {
@@ -152,6 +194,7 @@ main(void)
 
 	deferred_fixups();
 	unreadable_parents();
+	quarantined_archive();
 
 	check(lstat("../outside/file", &st) != 0, "nothing created outside");
 	check(lstat("../outside/dir", &st) != 0, "no directory created outside");
