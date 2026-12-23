@@ -2,8 +2,8 @@
  * Extraction with ARCHIVE_EXTRACT_SECURE_SYMLINKS must not write or change
  * anything outside the extraction directory through a symlink entry.
  * Build in the guest: cc test_darling_secure_symlinks.c -larchive
- * Run in a writable directory, as root for the root directory case and as
- * another user for the unreadable parents; exits 0 on success.
+ * Run in a writable directory; exits 0 on success. The root directory case
+ * needs a writable /, and the unreadable parents a user other than root.
  */
 #include <sys/stat.h>
 #include <sys/xattr.h>
@@ -213,8 +213,10 @@ main(void)
 
 	deferred_fixups();
 	unreadable_parents();
-	if (geteuid() == 0)
+	if (access("/", W_OK) == 0)
 		file_in_root();
+	else
+		printf("SKIP: / is not writable\n");
 	quarantined_archive();
 
 	check(lstat("../outside/file", &st) != 0, "nothing created outside");
