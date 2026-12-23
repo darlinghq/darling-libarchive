@@ -2373,7 +2373,8 @@ create_filesystem_object(struct archive_write_disk *a)
 	if (sep == NULL)
 		return (create_filesystem_object_at(AT_FDCWD, a->name, a));
 #ifdef DARLING
-	if ((a->flags & ARCHIVE_EXTRACT_SECURE_SYMLINKS) == 0)
+	/* the parent of "/" and "/file" is no symlink */
+	if ((a->flags & ARCHIVE_EXTRACT_SECURE_SYMLINKS) == 0 || sep == a->name)
 		return (create_filesystem_object_at(AT_FDCWD, a->name, a));
 #endif
 	*sep = '\0';
