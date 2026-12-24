@@ -24,7 +24,6 @@
  */
 
 #include "archive_platform.h"
-__FBSDID("$FreeBSD$");
 
 #ifdef HAVE_ERRNO_H
 #include <errno.h>
@@ -33,6 +32,9 @@ __FBSDID("$FreeBSD$");
 #include "archive.h"
 #include "archive_private.h"
 #include "archive_read_private.h"
+#ifdef __APPLE__
+#include "archive_check_entitlement.h"
+#endif
 
 int
 archive_read_set_format(struct archive *_a, int code)
@@ -61,6 +63,9 @@ archive_read_set_format(struct archive *_a, int code)
     case ARCHIVE_FORMAT_CPIO:
       strcpy(str, "cpio");
       break;
+    case ARCHIVE_FORMAT_EMPTY:
+      strcpy(str, "empty");
+      break;
     case ARCHIVE_FORMAT_ISO9660:
       strcpy(str, "iso9660");
       break;
@@ -73,8 +78,17 @@ archive_read_set_format(struct archive *_a, int code)
     case ARCHIVE_FORMAT_RAR:
       strcpy(str, "rar");
       break;
+    case ARCHIVE_FORMAT_RAR_V5:
+      strcpy(str, "rar5");
+      break;
+    case ARCHIVE_FORMAT_RAW:
+      strcpy(str, "raw");
+      break;
     case ARCHIVE_FORMAT_TAR:
       strcpy(str, "tar");
+      break;
+    case ARCHIVE_FORMAT_WARC:
+      strcpy(str, "warc");
       break;
     case ARCHIVE_FORMAT_XAR:
       strcpy(str, "xar");
@@ -100,6 +114,13 @@ archive_read_set_format(struct archive *_a, int code)
         "Internal error: Unable to set format");
     r1 = (ARCHIVE_FATAL);
   }
+
+#ifdef __APPLE__
+   if (!archive_allow_entitlement_format(a->format->name)) {
+     archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC, "Format not allow-listed in entitlements");
+     r1 = (ARCHIVE_FATAL);
+   }
+#endif
 
   return (r1 < r2) ? r1 : r2;
 }

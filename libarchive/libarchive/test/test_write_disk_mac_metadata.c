@@ -24,7 +24,6 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 #include "test.h"
-__FBSDID("$FreeBSD$");
 
 #ifdef HAVE_SYS_ACL_H
 #include <sys/acl.h>
@@ -67,7 +66,7 @@ has_xattr(const char *filename, const char *xattrname)
 {
 	char *nl, *nlp;
 	ssize_t r;
-	int exisiting;
+	int existing;
 
 	r = listxattr(filename, NULL, 0, XATTR_SHOWCOMPRESSION);
 	if (r < 0)
@@ -85,15 +84,15 @@ has_xattr(const char *filename, const char *xattrname)
 		return (0);
 	}
 
-	exisiting = 0;
+	existing = 0;
 	for (nlp = nl; nlp < nl + r; nlp += strlen(nlp) + 1) {
 		if (strcmp(nlp, xattrname) == 0) {
-			exisiting = 1;
+			existing = 1;
 			break;
 		}
 	}
 	free(nl);
-	return (exisiting);
+	return (existing);
 }
 
 #endif
@@ -112,6 +111,7 @@ DEFINE_TEST(test_write_disk_mac_metadata)
 	struct archive_entry *ae;
 	struct stat st;
 	acl_t acl;
+	char *acl_text = NULL;
 
 	extract_reference_file(refname);
 
@@ -156,12 +156,14 @@ DEFINE_TEST(test_write_disk_mac_metadata)
 	failure("'%s' should have decompfs xattr", "file3");
 	assertEqualInt(1, has_xattr("file3", "com.apple.decmpfs"));
 	assert(NULL != (acl = acl_get_file("file3", ACL_TYPE_EXTENDED)));
-	assertEqualString(clean_acl(acl_to_text(acl, NULL)),
+	acl_text = acl_to_text(acl, NULL);
+	assertEqualString(clean_acl(acl_text),
 	    "!#acl 1\n"
 	    "user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA000000C9:::deny:read\n"
 	    "group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000050:admin:80:allow:write\n"
 	);
 	if (acl) acl_free(acl);
+	free(acl_text);
 
 	assertChdir("..");
 
@@ -207,12 +209,14 @@ DEFINE_TEST(test_write_disk_mac_metadata)
 	failure("'%s' should not have decmpfs", "file3");
 	assertEqualInt(0, has_xattr("file3", "com.apple.decmpfs"));
 	assert(NULL != (acl = acl_get_file("file3", ACL_TYPE_EXTENDED)));
-	assertEqualString(clean_acl(acl_to_text(acl, NULL)),
+	acl_text = acl_to_text(acl, NULL);
+	assertEqualString(clean_acl(acl_text),
 	    "!#acl 1\n"
 	    "user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA000000C9:::deny:read\n"
 	    "group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000050:admin:80:allow:write\n"
 	);
 	if (acl) acl_free(acl);
+	free(acl_text);
 
 	assertChdir("..");
 
